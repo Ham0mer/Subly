@@ -49,6 +49,12 @@ jobs:
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          echo "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          trap 'docker logout ghcr.io' EXIT
-          docker push "$IMAGE"
+          tmp=$(mktemp -d)
+          trap 'rm -rf -- "$tmp"' EXIT
+          docker image save --output "$tmp/image.tar" "$IMAGE"
+          export REGISTRY_AUTH_FILE="$tmp/auth.json"
+          printf '%s' "$GHCR_TOKEN" | skopeo login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+          skopeo copy --retry-times 3 --dest-precompute-digests --digestfile "$tmp/digest" \
+            "docker-archive:$tmp/image.tar" "docker://$IMAGE"
+          digest=$(skopeo inspect --retry-times 3 --no-tags --format '{{.Digest}}' "docker://$IMAGE")
+          test "$digest" = "$(cat "$tmp/digest")"
