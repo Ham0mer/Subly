@@ -1,0 +1,24 @@
+name: sub
+services:
+  subly:
+    image: "${SUBLY_IMAGE:-}"
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: combined
+    init: true
+    network_mode: host
+    restart: unless-stopped
+    user: "${SUBLY_UID:-1000}:${SUBLY_GID:-1000}"
+    environment:
+      PORT: "${PORT:-4319}"
+      LOG_LEVEL: "${LOG_LEVEL:-info}"
+      API_ONLY: "${API_ONLY:-false}"
+      DATA_DIR: /app/data
+    volumes:
+      - ../data:/app/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    stop_grace_period: 60s

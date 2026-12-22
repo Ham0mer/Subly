@@ -1,0 +1,54 @@
+name: Docker
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build linux/amd64
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'latest' }}
+        run: |
+          docker compose -f deploy/compose.yaml config --quiet
+          docker compose -f deploy/compose.yaml -f deploy/compose.api.yaml config --quiet
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$TAG"
+          docker buildx build --platform linux/amd64 --load --provenance=false --sbom=false \
+            --file deploy/Dockerfile --target combined --tag "$image" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+
+      - name: Test the image
+        run: |
+          format='{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}'
+          test "$(docker image inspect --format "$format" "$IMAGE")" = "linux/amd64 $GITHUB_SHA"
+          bash deploy/test-image.sh "$IMAGE"
+          docker image ls --format '{{.Repository}}:{{.Tag}} · {{.Size}}' "$IMAGE" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish to GHCR
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker push "$IMAGE"

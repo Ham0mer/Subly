@@ -1,0 +1,13 @@
+node_modules/
+dist/
+/output/playwright/
+data/
+.env*
+!.env.example
+*.sqlite*
+*.backup.json
+*.pem
+*.key
+*.p12
+*.log
+.DS_Store

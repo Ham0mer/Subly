@@ -1,0 +1,94 @@
+.domain-provider {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.domain-provider:has(.ledger-select) {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+}
+.domain-provider .ledger-select {
+  width: 100%;
+  font-size: 14px;
+}
+.domain-panel {
+  min-width: 0;
+  padding: 14px;
+
+  overflow-wrap: anywhere;
+}
+.domain-panel p {
+  font-size: 13px;
+  margin-top: 6px;
+}
+.domain-panel small,
+.domain-pair span,
+.domain-pair b,
+.domain-pair strong {
+  display: block;
+}
+.domain-panel small {
+  font-size: 12px;
+}
+.domain-provider input {
+  min-width: 0;
+}
+.domain-caption,
+.domain-pair {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+}
+.domain-caption {
+  align-items: center;
+  font-size: 14px;
+}
+.domain-caption a {
+  color: var(--accent);
+  font-weight: 800;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.domain-pair > div {
+  flex: 1;
+  min-width: 0;
+}
+.domain-pair span {
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 3px;
+}
+.domain-pair strong {
+  font-size: 20px;
+}
+.domain-dates + .domain-prices {
+  border-top: 1px dashed var(--animal-border-color);
+  padding-top: 10px;
+  margin-top: 10px;
+}
+.domain-prices .domain-pair {
+  margin: 9px 0;
+}
+.domain-prices .domain-pair > div {
+  background: var(--paper);
+  border-radius: 13px;
+  padding: 10px;
+}
+.domain-prices button {
+  padding: 7px 0 1px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 380px) {
+  .domain-provider:has(.ledger-select) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .domain-panel {
+    padding: 10px;
+  }
+  .domain-pair strong {
+    font-size: 17px;
+  }
+  .domain-pair b {
+    font-size: 14px;
+  }
+}

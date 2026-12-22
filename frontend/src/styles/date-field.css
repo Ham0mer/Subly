@@ -1,0 +1,134 @@
+.date-field {
+  container-type: inline-size;
+}
+button.date-trigger {
+  padding-inline: var(--animal-spacing-md);
+  height: var(--animal-height-base);
+  font-variant-numeric: tabular-nums;
+}
+.date-trigger > span,
+.date-heading,
+.date-paper footer,
+.date-nav {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--animal-spacing-sm);
+}
+.date-trigger > span > span {
+  flex: 1;
+  text-align: left;
+}
+.date-trigger small {
+  margin-left: var(--animal-spacing-sm);
+}
+@container (width < 205px) {
+  .date-trigger small {
+    display: none;
+  }
+}
+@container (width < 164px) {
+  button.date-trigger {
+    padding-inline: 6px;
+  }
+  .date-trigger > span > svg:last-child {
+    display: none;
+  }
+}
+.island-picker > div:first-of-type {
+  padding: clamp(20px, 7vw, 36px) clamp(18px, 6vw, 40px);
+}
+.date-paper {
+  width: 100%;
+  container-type: inline-size;
+  font-size: var(--animal-font-size-base);
+  color: var(--animal-text-color);
+}
+.date-heading,
+.date-nav,
+.date-paper footer {
+  justify-content: space-between;
+  gap: var(--animal-spacing-xs);
+}
+.date-heading button,
+.date-nav button {
+  width: 32px;
+  padding: 0;
+}
+.date-nav strong {
+  flex: 1;
+  text-align: center;
+  font-size: var(--animal-font-size-lg);
+}
+.date-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  place-items: center;
+  row-gap: var(--animal-spacing-xs);
+  margin-block: var(--animal-spacing-sm);
+}
+.date-grid > span {
+  font-size: var(--animal-font-size-base);
+  line-height: 2;
+}
+.date-grid button {
+  width: min(38px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+  font-size: var(--animal-font-size-base);
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+.date-grid .outside {
+  font-weight: 400;
+}
+.date-grid [aria-current='date'] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.date-paper button:focus-visible {
+  outline-offset: -2px;
+}
+.date-paper footer {
+  border-top: 1.5px dashed var(--stroke);
+  margin-top: var(--animal-spacing-md);
+  padding-top: var(--animal-spacing-sm);
+  flex-wrap: wrap;
+}
+.date-paper footer button {
+  padding-inline: var(--animal-spacing-sm);
+}
+.date-paper footer svg {
+  margin-right: var(--animal-spacing-xs);
+}
+.date-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--animal-spacing-md);
+}
+.date-entry p {
+  grid-column: 1 / -1;
+}
+.date-entry input {
+  font-size: var(--animal-font-size-lg);
+}
+@container (width < 290px) {
+  .date-nav strong {
+    font-size: var(--animal-font-size-base);
+  }
+  .date-nav button {
+    width: 26px;
+  }
+  .date-paper footer button {
+    padding-inline: var(--animal-spacing-xs);
+  }
+}
+.date-heading {
+  font-size: clamp(18px, 5vw, 23px);
+  padding-inline-start: var(--animal-spacing-sm);
+  overflow-wrap: anywhere;
+}
+.date-heading button {
+  flex: none;
+}

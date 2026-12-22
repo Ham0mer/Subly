@@ -1,0 +1,16 @@
+import dayjs, { type Dayjs } from 'dayjs'
+import utc from 'dayjs/plugin/utc.js'
+
+dayjs.extend(utc)
+
+// The ledger already assigned a calendar day. UTC avoids device timezone and DST shifts.
+const isoDay = (date: Dayjs) => date.toISOString().split('T', 1)[0]
+export const days = (a: string, b: string) => dayjs.utc(a).diff(dayjs.utc(b), 'day')
+export function monthsBetween(a: string, b: string) {
+  // Count crossed month boundaries even when the last month is incomplete.
+  const left = dayjs.utc(a)
+  const right = dayjs.utc(b)
+  return (left.year() - right.year()) * 12 + left.month() - right.month()
+}
+export const addDays = (day: string, n: number) => isoDay(dayjs.utc(day).add(n, 'day'))
+export const addMonths = (anchor: string, n: number) => isoDay(dayjs.utc(anchor).add(n, 'month'))

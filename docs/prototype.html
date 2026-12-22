@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Subly · 桌面与手机原型</title
+  ><style>
+    body {
+      background: #fff8e9;
+      color: #50362a;
+      font:
+        bold 16px Nunito,
+        'PingFang SC',
+        sans-serif;
+      margin: 0;
+    }
+    .screen {
+      background: url(concept.png) no-repeat left top/128.4% auto;
+      aspect-ratio: 1.558;
+    }
+    main {
+      margin: 2rem auto;
+      max-width: 1024px;
+      padding: 1em;
+    }
+    section {
+      background: #fffdf7;
+      border: 1px solid #ead9bc;
+      box-shadow: 0 4px #ecdfc3;
+      border-radius: 24px;
+      padding: 1em 2em;
+    }
+    p {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      border-top: 1px dashed #dbccb5;
+      margin: 0;
+      padding: 18px 0;
+    }
+    b {
+      background: #0cb69d;
+      color: white;
+      padding: 0.5em 1em;
+      border-radius: 30px;
+      float: right;
+    }
+    span {
+      color: #826657;
+      font-size: 14px;
+    }
+    @media (max-width: 700px) {
+      .screen {
+        background-position: 100% top;
+        background-size: 459% auto;
+        aspect-ratio: 0.436;
+      }
+      section {
+        padding: 1em;
+      }
+      p {
+        flex-wrap: wrap;
+      }
+      h2 {
+        font-size: 18px;
+      }
+    }
+  </style>
+  <div class="screen" role="img" aria-label="首页，支出总计、续费时间线和图表"></div>
+  <main>
+    <section>
+      <b>＋ 添加订阅</b>
+      <h2>我的订阅</h2>
+      <p>ChatGPT Plus <span>AI 工具 · 每月 · 自动续费</span> $20.00</p>
+      <p>YouTube Premium <span>影音娱乐 · 每月 · 自动续费</span> ¥78.00</p>
+      <p>iCloud+ <span>云存储 · 每月 · 手动续费</span> ¥21.00</p>
+    </section>
+    <h2>数字资产</h2>
+    <section>
+      <p>example.com <span>域名 · 注册到期 2025-02-10</span> ¥68.00</p>
+      <p>api.example.com <span>SSL 证书 · 有效期至 2025-02-15</span> 自动检测</p>
+      <p>香港 VPS <span>服务器 · 续费日 2025-02-20</span> ¥288.00</p>
+    </section>
+  </main>
+</html>

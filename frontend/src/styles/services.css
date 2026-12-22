@@ -1,0 +1,70 @@
+.settings .services {
+  display: block;
+}
+.services > p {
+  margin: 5px 0 13px;
+}
+.services > div + div {
+  margin-top: var(--animal-spacing-sm);
+}
+.service-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--animal-spacing-sm);
+  flex-wrap: wrap;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.service-heading small {
+  margin-left: auto;
+}
+.service-icon {
+  display: inline-flex;
+}
+.services fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+  padding: 5px 0 20px;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}
+.services fieldset p {
+  font-size: 13px;
+}
+.service-server {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px;
+  gap: 9px;
+}
+.services .service-tools {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.service-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+@media (max-width: 970px) {
+  .settings > .column {
+    display: contents;
+  }
+  .settings .services {
+    order: -1;
+  }
+}
+@media (max-width: 360px) {
+  .service-heading {
+    gap: 6px;
+  }
+  .service-server {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

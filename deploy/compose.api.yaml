@@ -1,0 +1,6 @@
+services:
+  subly:
+    build:
+      target: api
+    environment:
+      API_ONLY: "true"

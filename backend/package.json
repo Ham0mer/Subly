@@ -1,0 +1,37 @@
+{
+  "name": "@subly/backend",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "cd .. && node --env-file-if-exists=.env backend/src/index.ts --dev",
+    "start": "cd .. && API_ONLY=true node --env-file-if-exists=.env backend/src/index.ts",
+    "check": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
+    "test:tls": "node --test tests/tls.integration.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/static": "^11.0.0",
+    "@fastify/swagger": "9.10.0",
+    "@iconify-json/logos": "^1.2.21",
+    "@lobehub/icons-static-svg": "^1.107.0",
+    "better-sqlite3": "^13.2.0",
+    "dayjs": "^1.11.23",
+    "decimal.js": "^10.6.0",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.10",
+    "ipaddr.js": "^2.5.0",
+    "node-cron": "^4.6.0",
+    "nodemailer": "^10.6.10",
+    "simple-icons": "^16.41.0",
+    "tldts": "^7.6.10",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^24.19.5",
+    "@types/nodemailer": "^8.0.2",
+    "typescript": "^7.1.2"
+  }
+}

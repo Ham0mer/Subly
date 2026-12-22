@@ -1,0 +1,19 @@
+{
+  "extends": "../tools/tsconfig.base.json",
+  "include": [
+    "src",
+    "*.ts"
+  ],
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "types": [
+      "node",
+      "@rsbuild/core/types"
+    ],
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ]
+  }
+}

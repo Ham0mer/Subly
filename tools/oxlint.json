@@ -1,0 +1,48 @@
+{
+  "jsPlugins": [
+    "./intl-locale.mjs"
+  ],
+  "rules": {
+    "project/intl-locale": "error"
+  },
+  "overrides": [
+    {
+      "files": [
+        "**/frontend/**/*.ts",
+        "**/frontend/**/*.tsx"
+      ],
+      "rules": {
+        "no-nested-ternary": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              "**/backend/**",
+              "@subly/backend",
+              "@subly/backend/**"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "**/backend/**/*.ts",
+        "**/backend/**/*.tsx"
+      ],
+      "rules": {
+        "no-nested-ternary": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              "**/frontend/**",
+              "@subly/frontend",
+              "@subly/frontend/**"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
