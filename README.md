@@ -4,8 +4,6 @@
 
 <p align="center">
   <a href="#快速开始">快速开始</a> ·
-  <a href="docs/guide.md">使用指南</a> ·
-  <a href="docs/deployment.md">部署与备份</a> ·
   <a href="docs/api.md">API</a>
 </p>
 
@@ -25,38 +23,58 @@
 
 ## 快速开始
 
-在仓库根目录选择一种方式启动。**首位访问者可以设置登录密码**，请在可信环境中完成首次设密。
+在已安装 Docker 和 Docker Compose 的 **Linux AMD64** 服务器上，直接使用预构建镜像部署，无需克隆仓库。
 
-### Docker Compose
+### 1. 创建部署目录
 
-适用于使用主机网络的 Linux 服务器和 NAS。默认容器用户为 `1000:1000`，需对 `data/` 有读写权限。
-
-```sh
-mkdir -p data
-docker compose -f deploy/compose.yaml up -d --build
-```
-
-在宿主机打开 [127.0.0.1:4319](http://127.0.0.1:4319)。[远程访问](docs/deployment.md#初始化与远程访问)和[拉取预构建镜像](docs/deployment.md#使用已发布的镜像)的步骤见部署指南。
-
-### 本地开发
-
-需要 Node.js 24.15+ 和 Bun 1.3.14。
+镜像默认以 `1000:1000` 运行，将数据目录的所有者设为该用户。
 
 ```sh
-bun install --frozen-lockfile
-bun run dev
+mkdir -p /opt/subly
+cd /opt/subly
 ```
 
-打开 [127.0.0.1:5173](http://127.0.0.1:5173)。生产环境请改用 `bun run build` 和 `bun run start`。
+### 2. 创建 docker-compose.yml
+
+创建`docker-compose.yml`写入以下内容并保存。
+
+```yaml
+services:
+  subly:
+    image: ghcr.io/ham0mer/subly:latest
+    init: true
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./data:/app/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    stop_grace_period: 60s
+```
+
+### 3. 启动并设置密码
+
+```sh
+##启动
+docker compose up -d && docker compose logs -f
+
+##更新
+docker compose pull && docker compose down && docker compose up -d && docker compose logs -f
+docker image prune
+```
+
+访问 [ip:4319](http://ip:4319)。**首位访问者可以设置登录密码**。
 
 ## 数据与备份
 
-默认数据库为 `data/subly.sqlite`。**同一数据目录只运行一个实例。** 邮件授权码、推送令牌和汇率密钥以明文保存，请限制数据目录和备份的访问权限。
+数据库保存在宿主机的 `/opt/subly/data/subly.sqlite`。**同一数据目录只运行一个实例。** 邮件授权码、推送令牌和汇率密钥以明文保存，请限制数据目录和备份的访问权限。
 
-换机时，可在「系统设置 → 数据与备份」[导出加密备份](docs/deployment.md#网页加密迁移)，导入后保留目标机的登录密码。升级前建议先做[整库备份](docs/deployment.md#整库备份与恢复)。
+换机时，可在「系统设置 → 数据与备份」
 
 ---
 
-[项目结构](docs/fastify-workspaces.md) · [开发与验证](docs/deployment.md#开发与验证) · [镜像发布](docs/deployment.md#github-容器镜像) · [素材来源](docs/artwork.md)
+[素材来源](docs/artwork.md)
 
 代码采用 [MIT License](LICENSE)。第三方依赖、字体与品牌图标沿用各自的许可和商标条款。
