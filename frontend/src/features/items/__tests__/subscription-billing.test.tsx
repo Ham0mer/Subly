@@ -8,6 +8,7 @@ import i18n from '../../../i18n'
 import { api, createAppQueryClient } from '../../../lib/client'
 import { ItemForm } from '../ItemForm'
 import { Detail } from '../Detail'
+import { PaymentForm } from '../PaymentForm'
 
 const original = api.defaults.adapter
 const today = '2026-12-22'
@@ -147,6 +148,65 @@ test('编辑时不会自动开启补记，切换语言和试用即时更新表�
   expect(button('試用結束日')).toBeTruthy()
   fireEvent.click(screen.getByRole('switch', { name: '免費試用' }))
   expect(button('起始日期').textContent).toContain('2026-10-13')
+})
+
+test.each(['新增', '更正'])('付款表单按账期提交，%s时使用对应的汇率和付款日', async (mode) => {
+  const item = {
+    ...blank('subscription', '2026-11-01'),
+    name: 'Music',
+    id: 's',
+    currency: 'USD',
+    amount: 12,
+  }
+  const payment: Payment = {
+    id: 'p',
+    itemId: item.id,
+    name: item.name,
+    category: item.category,
+    currency: item.currency,
+    amount: 10,
+    rate: 7,
+    cny: 70,
+    due: '2026-12-01',
+    paid: '2026-12-03',
+  }
+  const settings = { ...defaults, rates: { CNY: 1, USD: 8 } }
+  useAppStore.setState({
+    session: {
+      status: 'ready',
+      today,
+      hour: 11,
+      data: { settings, items: [item], payments: [payment], notices: [], smtp: false },
+    },
+  })
+  const calls: unknown[] = []
+  api.defaults.adapter = async (config) => {
+    calls.push([config.method, config.url, JSON.parse(config.data)])
+    return {
+      config,
+      headers: {},
+      status: 200,
+      statusText: 'OK',
+      data: { success: false, field: 'amount', error: '请核对实付金额' },
+    }
+  }
+  const editing = mode === '更正'
+  const target = editing ? { payment } : { item, date: today }
+  const client = createAppQueryClient()
+  render(
+    <QueryClientProvider client={client}>
+      <PaymentForm {...target} />
+    </QueryClientProvider>,
+  )
+  expect(screen.getByText(editing ? /¥70.00/ : /¥96.00/)).toBeTruthy()
+  fireEvent.click(button('保存付款'))
+  await screen.findByText('请核对实付金额')
+  expect(calls).toEqual([
+    editing
+      ? ['put', 'payments/p', { amount: 10, paid: '2026-12-03', due: '2026-12-01' }]
+      : ['post', 'items/s/pay', { amount: 12, paid: today, due: today }],
+  ])
+  client.clear()
 })
 
 test('编辑已付款的订阅显示真正的下次续费日，详情按历史实付统计已花费', () => {

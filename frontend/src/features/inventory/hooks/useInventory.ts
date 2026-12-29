@@ -8,7 +8,7 @@ import {
   createColumnHelper,
   useTable,
 } from '@tanstack/react-table'
-import { expiry, nextDue, monthly, type State } from '../../../lib/ledger/model.ts'
+import { expiry, nextDue, monthly, paidPeriods, type State } from '../../../lib/ledger/model.ts'
 
 const features = tableFeatures({
   columnFilteringFeature,
@@ -18,10 +18,11 @@ const features = tableFeatures({
 })
 
 export function inventoryRows(data: State, today: string, assets: boolean) {
+  const paid = paidPeriods(data.payments)
   return data.items
     .filter((i) => (i.kind !== 'subscription') === assets)
     .map((i) => {
-      const bill = nextDue(i, data.payments, today)
+      const bill = nextDue(i, paid, today)
       const end = expiry(i)
       return {
         i,

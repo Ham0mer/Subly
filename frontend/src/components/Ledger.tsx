@@ -1,7 +1,7 @@
 import { clsx as cn } from 'clsx'
 import { useTranslation } from 'react-i18next'
-import { useState, type ReactNode, type ComponentProps } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useId, useState, type ReactNode, type ComponentProps } from 'react'
+import { useMutation, useQueryClient, type MutationKey } from '@tanstack/react-query'
 import { useFormContext, type FieldErrors } from 'react-hook-form'
 import { Button, Input, Select as IslandSelect } from 'animal-island-ui'
 import { GlobeIcon, ServerIcon, LayersIcon, ShieldCheckIcon, ExternalLinkIcon } from 'naive-icons'
@@ -102,7 +102,7 @@ export function invalidForm(errors: FieldErrors) {
 export const useAppStore = createLedgerStore({
   session: () => request('session'),
   // A refresh after a save must never share an older in-flight snapshot.
-  state: () => request('state', 'GET', undefined, undefined, 'json', false),
+  state: () => request('state', 'GET', undefined, { dedupe: false }),
   catalog: () => request('icons/catalog'),
 })
 export const { edit, reload, initialize } = useAppStore.getState()
@@ -120,22 +120,23 @@ export function useLedger() {
   return session
 }
 
-export function useTask() {
+export function useTask(sharedKey?: MutationKey) {
   const { t } = useTranslation()
-
+  const client = useQueryClient()
+  const id = useId()
+  const mutationKey = sharedKey ?? ['task', id]
   const {
     isPending: busy,
     mutateAsync,
     reset,
   } = useMutation({
+    mutationKey,
     mutationFn: (task: () => Promise<void>) => task(),
     meta: { errorToast: false },
-    retry: false,
-    networkMode: 'always',
-    gcTime: 0,
   })
   async function run(task: () => Promise<void>, fieldError?: (error: unknown) => boolean) {
-    if (busy) return
+    // The cache enters pending before React has rendered the disabled button.
+    if (client.isMutating({ mutationKey, exact: true })) return
     try {
       await mutateAsync(task)
     } catch (e) {

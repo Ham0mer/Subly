@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Button, NoData, Card } from 'animal-island-ui'
 import { LeafIcon } from 'naive-icons'
-import { events, report, addDays, nextDue } from '../../lib/ledger/model.ts'
+import { events, report, addDays, nextDue, paidPeriods } from '../../lib/ledger/model.ts'
 import { useLedger, Select, Add } from '../../components/Ledger'
 import { Stats } from '../../components/Stats'
 import { Graphs, sum } from './Summary'
@@ -20,12 +20,13 @@ export function Overview() {
   const year = today.slice(0, 4)
   const rows = report(data, year)
   const month = rows.filter((r) => r.date.startsWith(today.slice(0, 7)))
-  const list = events(data.items, data.payments, today, addDays(today, Number(period)), true)
+  const paid = paidPeriods(data.payments)
+  const list = events(data.items, paid, today, addDays(today, Number(period)), true)
   const count = data.items.filter(
     (i) =>
       i.status === 'active' &&
       i.kind === 'subscription' &&
-      (i.unit !== 'once' || !!nextDue(i, data.payments, today)),
+      (i.unit !== 'once' || !!nextDue(i, paid, today)),
   ).length
   return (
     <>

@@ -116,10 +116,17 @@ test('渠道首次读取和重试时报告加载状态，后台刷新失败仍�
 })
 test('新推送渠道校验密钥，保存后隐藏原值，测试仅发送渠道名', async () => {
   const writes: unknown[] = []
+  let finish!: () => void
+  const saving = new Promise<void>((resolve) => {
+    finish = resolve
+  })
   api.defaults.adapter = async (config) => {
     if (config.method !== 'get') writes.push(JSON.parse(config.data))
     let result: unknown = info
-    if (config.method === 'patch') result = { ...info, barkKey: true }
+    if (config.method === 'patch') {
+      await saving
+      result = { ...info, barkKey: true }
+    }
     if (config.url === 'state') result = data
     if (config.method === 'post') result = { ok: true }
     return { config, headers: {}, status: 200, statusText: 'OK', data: result }
@@ -131,8 +138,12 @@ test('新推送渠道校验密钥，保存后隐藏原值，测试仅发送渠�
   expect((await screen.findByRole('alert')).textContent).toMatch(/设备密钥/)
   expect(writes).toHaveLength(0)
   edit(screen.getByLabelText('Bark 设备密钥'), 'test-device')
+  fireEvent.click(screen.getByText('Telegram'))
   fireEvent.click(button('保存Bark'))
+  await waitFor(() => expect(button('保存Telegram').hasAttribute('disabled')).toBe(true))
+  finish()
   await screen.findByText('已配置')
+  await waitFor(() => expect(button('保存Telegram').hasAttribute('disabled')).toBe(false))
   expect(screen.queryByDisplayValue('test-device')).toBeNull()
   const bark = within(screen.getByRole('region', { name: /Bark/ }))
   fireEvent.click(bark.getByRole('button', { name: '测试已保存的配置' }))
@@ -191,67 +202,115 @@ test('导出时拒绝重复使用登录密码和两次口令不一致', async ()
   fireEvent.click(button('导出加密备份'))
   await screen.findByText('两次输入的备份口令不一致。')
 })
-test('导入先预览，取消二次确认不会写入，确认只携带一次性凭证', async () => {
-  const requests: { url?: string; payload: unknown }[] = []
+test('无效备份不发请求，切换导入导出会清空文件和口令', async () => {
+  const requests: string[] = []
   api.defaults.adapter = async (config) => {
-    requests.push({ url: config.url, payload: JSON.parse(config.data) })
-    return {
-      config,
-      headers: {},
-      status: 200,
-      statusText: 'OK',
-      data: config.url?.endsWith('preview')
-        ? {
-            token: 'test-token',
-            created: '2026-12-22T00:00:00Z',
-            items: 4,
-            payments: 12,
-            notices: 5,
-            manualRates: 3,
-            automaticRates: 7,
-            origins: [],
-            channels: ['Bark'],
-            apiKeys: 0,
-          }
-        : { ok: true, device: { language: 'zh-CN', ios: false } },
-    }
+    requests.push(config.url || '')
+    throw new Error('Unexpected request')
   }
   show(<Backup />)
   fireEvent.click(button('导入'))
-  await screen.findByRole('button', { name: '选择备份文件' })
-  const file = new File(
-    [
-      JSON.stringify({
-        version: 1,
-        format: 'subly',
-        salt: 'a'.repeat(24),
-        iv: 'b'.repeat(16),
-        tag: 'c'.repeat(24),
-        ciphertext: 'abcd',
-      }),
-    ],
-    'test.json',
-    { type: 'application/json' },
-  )
+  const choose = await screen.findByRole('button', { name: '选择备份文件' })
+  expect(within(choose.closest('form')!).getAllByRole('button')).toEqual([choose, button('预览导入')])
+  choose.focus()
+  await act(() => i18n.changeLanguage('en'))
+  expect(document.activeElement).toBe(button('Choose backup file'))
+  await act(() => i18n.changeLanguage('zh-CN'))
+  const file = new File(['{broken'], 'broken.json', { type: 'application/json' })
   fireEvent.change(document.querySelector('input[type=file]')!, { target: { files: [file] } })
-  await screen.findByText('test.json')
+  await screen.findByText('broken.json')
   edit(screen.getByLabelText('本机登录密码'), 'local-example')
   edit(screen.getByLabelText('独立备份口令'), 'another-example')
   fireEvent.click(button('预览导入'))
-  await screen.findByText(/4 个项目 · 12 笔付款/)
-  expect(screen.queryByDisplayValue('another-example')).toBeNull()
-  fireEvent.click(button('替换当前账本'))
-  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '取消' }))
-  expect(requests.map((entry) => entry.url)).toEqual(['admin/backup/preview'])
-  fireEvent.click(button('替换当前账本'))
-  fireEvent.click(await screen.findByRole('button', { name: '确认替换' }))
-  await waitFor(() =>
-    expect(requests[1]).toEqual({
-      url: 'admin/backup/restore',
-      payload: { token: 'test-token', confirm: true },
-    }),
-  )
+  await screen.findByText('请选择有效的 Subly 加密备份。')
+  fireEvent.click(button('导出'))
+  expect(screen.getByLabelText('确认备份口令')).toHaveProperty('value', '')
+  expect(screen.getByLabelText('本机登录密码')).toHaveProperty('value', '')
+  fireEvent.click(button('导入'))
+  expect(screen.queryByText('broken.json')).toBeNull()
+  expect(button('预览导入').hasAttribute('disabled')).toBe(true)
+  expect(requests).toEqual([])
 })
+
+test.each(['成功', '过期'])(
+  '导入先预览，取消二次确认不会写入，确认只携带一次性凭证（%s）',
+  async (result) => {
+    const restore =
+      result === '成功'
+        ? { ok: true, device: { language: 'zh-CN', ios: false } }
+        : { success: false, error: '请重新预览备份' }
+    const requests: { url?: string; payload: unknown }[] = []
+    api.defaults.adapter = async (config) => {
+      requests.push({ url: config.url, payload: JSON.parse(config.data) })
+      return {
+        config,
+        headers: {},
+        status: 200,
+        statusText: 'OK',
+        data: config.url?.endsWith('preview')
+          ? {
+              token: 'test-token',
+              created: '2026-12-22T00:00:00Z',
+              items: 4,
+              payments: 12,
+              notices: 5,
+              manualRates: 3,
+              automaticRates: 7,
+              origins: [],
+              channels: ['Bark'],
+              apiKeys: 0,
+            }
+          : restore,
+      }
+    }
+    show(<Backup />)
+    fireEvent.click(button('导入'))
+    await screen.findByRole('button', { name: '选择备份文件' })
+    const file = new File(
+      [
+        JSON.stringify({
+          version: 1,
+          format: 'subly',
+          salt: 'a'.repeat(24),
+          iv: 'b'.repeat(16),
+          tag: 'c'.repeat(24),
+          ciphertext: 'abcd',
+        }),
+      ],
+      'test.json',
+      { type: 'application/json' },
+    )
+    fireEvent.change(document.querySelector('input[type=file]')!, { target: { files: [file] } })
+    await screen.findByText('test.json')
+    edit(screen.getByLabelText('本机登录密码'), 'local-example')
+    edit(screen.getByLabelText('独立备份口令'), 'another-example')
+    fireEvent.click(button('预览导入'))
+    await screen.findByText(/4 个项目 · 12 笔付款/)
+    expect(screen.queryByDisplayValue('another-example')).toBeNull()
+    fireEvent.click(button('替换当前账本'))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '取消' }))
+    expect(requests.map((entry) => entry.url)).toEqual(['admin/backup/preview'])
+    fireEvent.click(button('替换当前账本'))
+    const confirm = await screen.findByRole('button', { name: '确认替换' })
+    fireEvent.click(confirm)
+    fireEvent.click(confirm)
+    await waitFor(() =>
+      expect(requests[1]).toEqual({
+        url: 'admin/backup/restore',
+        payload: { token: 'test-token', confirm: true },
+      }),
+    )
+    if (result === '过期') {
+      await screen.findByText('请重新预览备份')
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(screen.queryByText('test.json')).toBeNull()
+      expect(button('预览导入').hasAttribute('disabled')).toBe(true)
+      expect(screen.getByLabelText('本机登录密码')).toHaveProperty('value', '')
+      expect(screen.getByLabelText('独立备份口令')).toHaveProperty('value', '')
+    }
+    expect(requests).toHaveLength(2)
+  },
+)
 
 test('时区允许搜索别名，海岛时间选择器只保存小时和分钟，切换语言即时生效', async () => {
   function Form() {

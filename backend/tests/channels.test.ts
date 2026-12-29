@@ -6,6 +6,7 @@ import { updateServices } from '../src/config/services.ts'
 import { blank, defaults } from '../src/domain/model.ts'
 import { collect, deliver } from '../src/modules/notification/reminders.ts'
 import { noticeService } from '../src/modules/notification/service.ts'
+import { makePayment } from '../src/modules/payment/factory.ts'
 import { api } from '../src/app.ts'
 import { setupAccount } from './setup.ts'
 
@@ -67,6 +68,39 @@ test('四渠道独立投递，业务失败仅重试对应渠道，保留已读�
   assert.equal(db.notices()[0].push?.telegram?.status, 'sent')
   assert.deepEqual([emails, bark, telegram, scmax], [1, 1, 2, 1])
 })
+test('多渠道同时待发时，已付账期全部停发，其他项目的同日提醒照常发送', async (t) => {
+  const db = fixture()
+  t.after(() => db.close())
+  const item = db.item('plan')!
+  db.save({ ...item, id: 'other', name: 'Books' })
+  db.set('lastRun', '')
+  collect(db, now)
+  db.pay(makePayment(item, item.due, '2026-12-20', 1, 1, false))
+  const messages: string[] = []
+  await deliver(
+    db,
+    now,
+    async (_to, _title, text) => {
+      messages.push(text)
+    },
+    async (_url, init) => {
+      messages.push(String(init?.body))
+      return Response.json({ code: 200, ok: true, pushid: '1', message_id: '1' })
+    },
+  )
+  assert.equal(messages.length, 4)
+  for (const text of messages) {
+    assert.match(text, /Books/)
+    assert.doesNotMatch(text, /Music/)
+  }
+  const stopped = db.notices().find((n) => n.title.includes('Music'))!
+  assert.equal(stopped.mail, 'off')
+  assert.deepEqual(
+    Object.values(stopped.push!).map((job) => job.status),
+    ['off', 'off', 'off'],
+  )
+})
+
 test('取消项目、暂停渠道及失败四次后停止投递，网络异常不暴露令牌', async (t) => {
   const db = fixture()
   t.after(() => db.close())

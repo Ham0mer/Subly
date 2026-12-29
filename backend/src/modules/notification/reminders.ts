@@ -1,8 +1,18 @@
-import { channels, configured, push } from './push.ts'
-import type { Delivery, PushChannel } from '../../domain/model.ts'
+import { configured, push } from './push.ts'
 import nodemailer from 'nodemailer'
 import { services } from '../../config/services.ts'
-import { addDays, days, events, eventLabel, local, money, type Notice } from '../../domain/model.ts'
+import {
+  addDays,
+  days,
+  events,
+  eventLabel,
+  local,
+  money,
+  paidPeriods,
+  pushChannels,
+  type Delivery,
+  type Notice,
+} from '../../domain/model.ts'
 import type { Store } from '../../database/store.ts'
 
 export function smtpReady(store: Store) {
@@ -29,7 +39,7 @@ export function notice(store: Store, key: string, title: string, message: string
   if (store.notice(key)) return
   const config = services(store)
   const jobs: Notice['push'] = {}
-  for (const channel of channels) {
+  for (const channel of pushChannels) {
     if (config[`${channel}Enabled`] && configured(config, channel))
       jobs[channel] = { status: 'pending', attempts: 0, nextTry: 0 }
   }
@@ -48,26 +58,22 @@ export function notice(store: Store, key: string, title: string, message: string
 export function collect(store: Store, now: Date) {
   const settings = store.settings()
   const { date, time } = local(now, settings.timezone)
-  if (time < settings.time && !store.get('lastRun')) return
-  const scheduled = time >= settings.time ? date : addDays(date, -1)
   const last = store.get('lastRun')
+  if (time < settings.time && !last) return
+  const scheduled = time >= settings.time ? date : addDays(date, -1)
   if (last === scheduled) return
   const start = last && last < scheduled ? addDays(last, 1) : scheduled
   const items = store.items()
-  const largest = Math.max(
-    0,
-    ...settings.subs,
-    ...settings.assets,
-    ...items.flatMap((i) => i.offsets || []),
-  )
+  let largest = Math.max(0, ...settings.subs, ...settings.assets)
+  for (const item of items) if (item.offsets) largest = Math.max(largest, ...item.offsets)
   const list = events(items, store.payments(), start, addDays(scheduled, largest), true)
   for (const e of list) {
     const i = e.item
     const offsets = i.offsets ?? (i.kind === 'subscription' ? settings.subs : settings.assets)
     const left = days(e.date, scheduled)
-    if (!offsets.length || (left < 0 && e.date < start)) continue
-    const offset = offsets.filter((d) => d >= left).sort((a, b) => a - b)[0]
-    if (offset === undefined) continue
+    if (e.date < start) continue
+    const offset = Math.min(...offsets.filter((d) => d >= left))
+    if (!Number.isFinite(offset)) continue
     const when = days(e.date, date)
     let text = '今天'
     if (when < 0) text = '已过期'
@@ -83,7 +89,15 @@ export function collect(store: Store, now: Date) {
   }
   store.set('lastRun', scheduled)
 }
-type Channel = 'mail' | PushChannel
+const channels = ['mail', ...pushChannels] as const
+type Channel = (typeof channels)[number]
+
+function deliveryResult(attempts: number, sent: boolean, now: number): Delivery {
+  if (sent) return { status: 'sent', attempts, nextTry: 0 }
+  const minutes = [5, 30, 120][attempts - 1]
+  if (!minutes) return { status: 'failed', attempts, nextTry: 0 }
+  return { status: 'pending', attempts, nextTry: now + minutes * 60000 }
+}
 
 function delivery(n: Notice, channel: Channel): Delivery | undefined {
   if (channel !== 'mail') return n.push?.[channel]
@@ -123,16 +137,26 @@ export async function deliver(
   const generation = store.generation
   const config = services(store)
   const clock = local(now, timezone)
-  const notices = store.notices()
+  const mailReady = !!email && smtpReady(store)
   const ready = new Map<Channel, Notice[]>()
-  let payments: ReturnType<Store['payments']> | undefined
-  for (const n of notices) {
-    for (const channel of ['mail', ...channels] as const) {
+  let paid: ReturnType<typeof paidPeriods> | undefined
+  function stillDue(key: string) {
+    const [id, kind, date, offset] = key.split(':')
+    const item = store.item(id === 'error' ? kind : id)
+    if (item?.status !== 'active') return false
+    if (id === 'error') return !!item.error
+    const offsets = item.offsets ?? (item.kind === 'subscription' ? subs : assets)
+    if (!offsets.includes(Number(offset))) return false
+    paid ??= paidPeriods(store.payments())
+    return events([item], paid, date, date).some((event) => event.kind === kind)
+  }
+  for (const n of store.notices()) {
+    let valid: boolean | undefined
+    for (const channel of channels) {
       const job = delivery(n, channel)
       if (job?.status !== 'pending') continue
       const active =
-        config[`${channel}Enabled`] &&
-        (channel === 'mail' ? email && smtpReady(store) : configured(config, channel))
+        config[`${channel}Enabled`] && (channel === 'mail' ? mailReady : configured(config, channel))
       if (
         active &&
         (job.nextTry > now.getTime() ||
@@ -141,15 +165,7 @@ export async function deliver(
             local(new Date(n.created), timezone).date >= clock.date))
       )
         continue
-      const [id, kind, date, offset] = n.key.split(':')
-      const item = store.item(id === 'error' ? kind : id)
-      const offsets = item?.offsets ?? (item?.kind === 'subscription' ? subs : assets)
-      const valid =
-        item?.status === 'active' &&
-        (id === 'error'
-          ? !!item.error
-          : offsets.includes(Number(offset)) &&
-            events([item], (payments ??= store.payments()), date, date).some((e) => e.kind === kind))
+      if (active) valid ??= stillDue(n.key)
       if (!active || !valid) {
         record(store, store.notice(n.key)!, channel, { ...job, status: 'off' })
         continue
@@ -183,15 +199,7 @@ export async function deliver(
             if (!current) continue
             const job = delivery(current, channel)
             if (job?.status !== 'pending') continue
-            const attempts = job.attempts + 1
-            let status: Delivery['status'] = 'pending'
-            if (ok) status = 'sent'
-            else if (attempts >= 4) status = 'failed'
-            record(store, current, channel, {
-              status,
-              attempts,
-              nextTry: status === 'pending' ? now.getTime() + [5, 30, 120][attempts - 1] * 60000 : 0,
-            })
+            record(store, current, channel, deliveryResult(job.attempts + 1, ok, now.getTime()))
           }
         })()
       }

@@ -2,7 +2,12 @@ import { z } from 'zod'
 import type { Config } from '../../config/services.ts'
 import type { PushChannel } from '../../domain/model.ts'
 
-export const channels = ['bark', 'telegram', 'scmax'] as const
+const responses = {
+  bark: z.object({ code: z.literal(200) }),
+  telegram: z.object({ ok: z.literal(true) }),
+  scmax: z.object({ message_id: z.string().min(1), pushid: z.string().min(1) }),
+}
+
 export function configured(config: Config, channel: PushChannel) {
   if (channel === 'telegram') return !!(config.telegramToken && config.telegramChat)
   return !!config[channel === 'bark' ? 'barkKey' : 'scmaxKey']
@@ -48,10 +53,5 @@ export async function push(
     throw new Error('Push failed')
   }
   const result = await response.json()
-  const responses = {
-    bark: z.object({ code: z.literal(200) }),
-    telegram: z.object({ ok: z.literal(true) }),
-    scmax: z.object({ message_id: z.string().min(1), pushid: z.string().min(1) }),
-  }
   if (!responses[channel].safeParse(result).success) throw new Error('Push rejected')
 }

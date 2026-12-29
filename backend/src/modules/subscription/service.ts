@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import {
   itemSchema,
   rateFor,
-  backfillPlan,
+  backfillDates,
   local,
   blank,
   renewalFromStart,
@@ -52,8 +52,7 @@ export function subscriptionService({ store, fx }: Services) {
       store.save(item)
       if (backfill && rate) {
         const today = local(new Date(), settings.timezone).date
-        const plan = backfillPlan(item, today, store.payments(item.id))
-        for (const date of plan?.dates() ?? []) {
+        for (const date of backfillDates(item, today, store.payments(item.id))) {
           const payment = makePayment(
             item,
             date,

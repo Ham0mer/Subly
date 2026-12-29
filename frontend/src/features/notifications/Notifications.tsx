@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
 import { Button, NoData, Tag, Badge, Card } from 'animal-island-ui'
-import { local } from '../../lib/ledger/model.ts'
+import { local, pushChannels } from '../../lib/ledger/model.ts'
 import { request, reload, useLedger, useTask } from '../../components/Ledger'
 export function Notifications() {
   const { t } = useTranslation()
@@ -54,7 +54,7 @@ export function Notifications() {
                   {n.attempts > 1 ? ' · ' + n.attempts + ' ' + t('attempts') : ''}
                 </Tag>
               )}
-              {(['bark', 'telegram', 'scmax'] as const).map((channel) => {
+              {pushChannels.map((channel) => {
                 const job = n.push?.[channel]
                 if (!job || job.status === 'off') return null
                 return (

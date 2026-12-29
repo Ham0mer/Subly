@@ -1,15 +1,8 @@
 import Decimal from 'decimal.js'
 import { useTranslation } from 'react-i18next'
 import { Input, Switch, Card } from 'animal-island-ui'
-import type { FieldErrors } from 'react-hook-form'
-import {
-  currencies,
-  currencyDigits,
-  convert,
-  recurringSubscription,
-  type Input as Fields,
-  type Settings,
-} from '../../lib/ledger/model.ts'
+import type { useItemForm } from './hooks/useItemForm'
+import { currencies, currencyDigits, convert, recurringSubscription } from '../../lib/ledger/model.ts'
 import { useFormats } from '../../lib/format'
 import { useCurrencyNames } from '../../i18n/labels'
 import { Field, Select, RateSource, useLedger } from '../../components/Ledger'
@@ -23,28 +16,7 @@ const periods = {
   once: 'One time',
   custom: 'Custom',
 }
-export function cycle(i: Fields) {
-  if (i.unit === 'once') return 'once'
-  if (i.unit === 'month' && [1, 3, 6, 12].includes(i.every)) return String(i.every)
-  return 'custom'
-}
-
-type Props = {
-  value: Fields
-  errors: FieldErrors<Fields>
-  update: (values: Partial<Fields>) => void
-  period: string
-  setPeriod: (value: string) => void
-  rates: Settings['rates']
-  setRates: (rates: Settings['rates']) => void
-  currentRate?: number
-  editing: boolean
-  displayedDue: string
-  missing: number
-  backfill: boolean
-  setBackfill: (value: boolean) => void
-}
-export function BillingFields(props: Props) {
+export function BillingFields(props: ReturnType<typeof useItemForm>['fields']) {
   const { t } = useTranslation()
   const { data } = useLedger()
   const { money, formatRate, number } = useFormats()
@@ -76,7 +48,7 @@ export function BillingFields(props: Props) {
           label={t('Currency')}
           options={Object.fromEntries(currencies.map((c) => [c, c + ' · ' + currencyNames[c]]))}
           value={v.currency}
-          onChange={(currency) => props.update({ currency: currency as Fields['currency'] })}
+          onChange={(currency) => props.update({ currency })}
         />
       </Field>
       {!props.currentRate && (
@@ -134,7 +106,7 @@ export function BillingFields(props: Props) {
               label={t('Cycle unit')}
               value={v.unit}
               options={{ day: t('days'), month: t('months') }}
-              onChange={(unit) => props.update({ unit: unit as Fields['unit'] })}
+              onChange={(unit) => props.update({ unit: unit as typeof v.unit })}
             />
           </Field>
         </>

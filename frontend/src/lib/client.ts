@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { QueryClient, QueryCache, MutationCache, useQuery } from '@tanstack/react-query'
 import i18n from '../i18n'
-import axios from 'axios'
+import axios, { type Method } from 'axios'
 import { createServerError, requireServerSuccess, handleServerError } from './errors'
 
 export const origin = import.meta.env.VITE_API_ORIGIN?.trim().replace(/\/$/, '') || ''
@@ -35,11 +35,12 @@ export function createAppQueryClient(): QueryClient {
 export const queryClient = createAppQueryClient()
 export const api = axios.create({
   baseURL: apiUrl(''),
+  responseType: 'json',
   withCredentials: true,
   headers: { 'X-Subly': '1' },
   transitional: { silentJSONParsing: false },
 })
-api.interceptors.response.use(undefined, async (error: unknown) => {
+api.interceptors.response.use(undefined, (error: unknown) => {
   if (axios.isCancel(error)) throw new DOMException('Cancelled', 'AbortError')
   if (!axios.isAxiosError(error) || !error.response) throw new Error(i18n.t('Network unavailable'))
   const { status, data } = error.response
@@ -47,27 +48,24 @@ api.interceptors.response.use(undefined, async (error: unknown) => {
     queryClient.clear()
     window.dispatchEvent(new Event('subly:unauthorized'))
   }
-  const detail = data instanceof Blob ? await new Response(data).json().catch(() => null) : data
-  throw createServerError(detail, undefined, status)
+  throw createServerError(data, undefined, status)
 })
 
 export function request<T = unknown>(
   path: string,
-  method = 'GET',
+  method: Uppercase<Method> = 'GET',
   body?: unknown,
-  signal?: AbortSignal,
-  responseType: 'json' | 'blob' = 'json',
-  dedupe = true,
+  { signal, dedupe = true }: { signal?: AbortSignal; dedupe?: boolean } = {},
 ): Promise<T> {
   const send = async (abort?: AbortSignal) => {
-    const result = await api.request<T>({ url: path, method, data: body, signal: abort, responseType })
+    const result = await api.request<T>({ url: path, method, data: body, signal: abort })
     if (result.status === 204) return undefined as T
     return requireServerSuccess(result.data)
   }
   // Queries with a caller-owned signal are already coordinated by their own useQuery.
   if (method !== 'GET' || !dedupe || signal) return send(signal)
   return queryClient.fetchQuery({
-    queryKey: ['api', path, responseType],
+    queryKey: ['api', path],
     queryFn: ({ signal }) => send(signal),
     gcTime: 0,
     meta: { errorToast: false },
@@ -85,7 +83,7 @@ export function useLookup<T>(path: string, delay: number) {
   const enabled = !!path && ready === path
   const query = useQuery({
     queryKey: ['lookup', path],
-    queryFn: ({ signal }) => request<T>(path, 'GET', undefined, signal),
+    queryFn: ({ signal }) => request<T>(path, 'GET', undefined, { signal }),
     enabled,
     meta: { errorToast: false },
     staleTime: 60_000,

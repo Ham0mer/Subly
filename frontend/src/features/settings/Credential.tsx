@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
 import { Button, Input } from 'animal-island-ui'
-import type { SecretName } from '../../lib/ledger/services.ts'
+import type { SecretName } from './lib/service-schema'
 import { Field, flash } from '../../components/Ledger'
 export function Credential({
   title,

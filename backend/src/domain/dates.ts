@@ -14,3 +14,17 @@ export function monthsBetween(a: string, b: string) {
 }
 export const addDays = (day: string, n: number) => isoDay(dayjs.utc(day).add(n, 'day'))
 export const addMonths = (anchor: string, n: number) => isoDay(dayjs.utc(anchor).add(n, 'month'))
+
+export function local(now: Date, zone: string) {
+  const parts = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: zone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now)
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]))
+  return { date: map.year + '-' + map.month + '-' + map.day, time: map.hour + ':' + map.minute }
+}

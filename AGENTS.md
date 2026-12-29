@@ -9,10 +9,10 @@
 - 用 Bun 管理依赖，服务端运行 Node.js 24.15+。执行 `bun install --frozen-lockfile`、`bun run dev`，访问 `http://127.0.0.1:5173`。生产构建用 `bun run build`，启动用 `bun run start`。同一数据目录只运行一个实例。
 - Bun 工作区只有 `frontend` 和 `backend`。两端只通过 HTTP 通信，各自维护类型与校验，不建共享包，不跨工作区导入源码。`tools/tests/` 验证两端契约。开发入口、类型与代码检查配置放在 `tools/`。部署文件和环境示例放在 `deploy/`。`.github/workflows/docker.yml` 每次只构建一个 Linux AMD64 镜像，拉取请求只做检查，主分支与版本标签的发布方式见 `docs/deployment.md`。保留根目录 `data/`、`.env`，构建产物位于 `frontend/dist/`。分别开发用 `bun run dev:frontend` 和 `bun run dev:backend`，单独构建网页用 `bun run build:frontend`，单独启动 API 用 `bun run start:backend`。
 - 后端在 `backend/src/`。`app.ts` 注册 Fastify 插件，`index.ts` 管理监听、定时任务和关闭。`modules/` 按业务拆分路由、服务、校验和仓储，`database/` 管理 Drizzle、SQLite 迁移与备份。路由用 `doc()` 描述输入与鉴权，沿用 `plugins/http.ts` 统一的权限和错误处理。新增接口同步更新 `docs/api.md` 和测试。
-- 下文前端路径以 `frontend/` 为基准。React 19、TypeScript、Rsbuild。以 `frontend/package.json` 和 `frontend/rsbuild.config.ts` 为准。业务放 `src/features/<feature>/`，公共组件、工具、状态、样式分别放在 `src/components/`、`src/lib/`、`src/stores/`、`src/styles/`。表单校验和预览计算见 `src/lib/ledger/model.ts`。
+- 下文前端路径以 `frontend/` 为基准。React 19、TypeScript、Rsbuild。以 `frontend/package.json` 和 `frontend/rsbuild.config.ts` 为准。业务放 `src/features/<feature>/`，公共组件、工具、状态、样式分别放在 `src/components/`、`src/lib/`、`src/stores/`、`src/styles/`。账本校验见 `src/lib/ledger/schema.ts`，预览计算见 `src/lib/ledger/model.ts`。
 - TanStack Router 文件路由在 `src/routes/`。使用 `createFileRoute`、`beforeLoad`、`Link` 或 `useNavigate`，搜索参数用 Zod 和 `validateSearch`，路由错误交给 `errorComponent`。保留旧哈希链接。通过开发或构建命令生成 `src/routeTree.gen.ts`。
 - Zustand 按需订阅，设备偏好由 `src/stores/preferences.ts` 读写。保留 TanStack Table 与 Virtual 的筛选、排序和虚拟滚动，图表、编辑抽屉按需加载。
-- 周期订阅的 `start` 是可选的首次付费开通日，`due` 是待续费计划的首日。后端在 `backend/src/domain/model.ts` 计算最终账期，变更时更新前端预览与 `tools/tests/billing-contract.test.ts`。仅当本次请求明确开启 `backfill` 时补记，按项目和账期去重，保留已有付款和汇率快照。
+- 周期订阅的 `start` 是可选的首次付费开通日，`due` 是待续费计划的首日。后端在 `backend/src/domain/schema.ts` 校验输入，在 `backend/src/domain/model.ts` 计算最终账期，变更时更新前端预览与 `tools/tests/billing-contract.test.ts`。仅当本次请求明确开启 `backfill` 时补记，按项目和账期去重，保留已有付款和汇率快照。
 
 - 通知配置只通过网页会话管理。邮件保留原有状态字段，Bark、Telegram、SCMax 使用各自的投递状态和重试时间。测试替换网络边界，禁止使用真实收件人。检查 `backend/tests/channels.test.ts`。
 - 网页加密备份在 `backend/src/modules/backup/`。只迁移明确列出的数据。保留目标机登录密码，排除登录散列与会话。新字段同步核对出入校验、脱敏、单次预览确认和回滚测试。旧 `/api/export` 不得包含服务凭据。

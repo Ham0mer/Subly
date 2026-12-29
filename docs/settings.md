@@ -10,9 +10,14 @@
 4. 人民币换算支持标准货币，手动优先，按需同步服务商支持的报价。新增项目可使用相同币种，付款历史保持原汇率。
 5. 运行 bun run check、bun run lint、bun run format:check、bun run test 与 bun run build，在隔离账本检查桌面与手机。
 
+## 备份与服务配置
+
+- `frontend/src/features/settings/hooks/useBackup.ts` 管理导出、导入、预览和确认。切换模式会清空口令和文件。预览成功后清除表单，取消二次确认可返回预览。提交恢复后，无论成功或失败都丢弃本次预览凭证。
+- `frontend/src/features/settings/lib/service-schema.ts` 和 `backend/src/config/services.ts` 分别从本端校验规则推导字段。凭据留空时省略该字段，显式移除时发送 `null`。配置接口只返回公开字段及凭据是否已设置。
+
 ## 海岛组件
 
-全站表单、日期、导航与图表的组件选择及实测记录见[海岛组件迁移](island-ui.md)。设置页使用 Card、Collapse、受控 Select、TimePicker、Input、Switch、Button 和按需加载的 Upload。文件在用户提交预览时交给服务端。登录和设置共用 LanguageSelect，时区与币种可以检索，原有时区别名仍可选择。通知与服务的配置区收起后不参与键盘导航。
+全站表单、日期、导航与图表的组件选择及实测记录见[海岛组件迁移](island-ui.md)。设置页使用 Card、Collapse、受控 Select、TimePicker、Input、Switch、Button 和按需加载的 Upload。Upload 自带按钮，内部使用无交互的 Tag 显示翻译后的文件选择提示。文件在用户提交预览时交给服务端。登录和设置共用 LanguageSelect，时区与币种可以检索，原有时区别名仍可选择。通知与服务的配置区收起后不参与键盘导航。
 
 [ISO 4217 维护清单](https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml) 采用 2026-09-17 版，176 个可选代码包含人民币与资金代码，排除占位符 XXX 和测试代码 XTS。两端目录分别位于 `frontend/src/lib/ledger/currencies.ts` 和 `backend/src/domain/currencies.ts`，由契约测试核对。
 

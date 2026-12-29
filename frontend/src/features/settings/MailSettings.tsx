@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
 import { Input, Switch } from 'animal-island-ui'
-import type { ServiceInfo } from '../../lib/ledger/services.ts'
+import type { ServiceInfo } from './lib/service-schema'
 import { Field } from '../../components/Ledger'
 import { Credential } from './Credential'
 export function MailSettings({ info }: { info: ServiceInfo }) {

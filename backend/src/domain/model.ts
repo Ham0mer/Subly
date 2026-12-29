@@ -1,102 +1,24 @@
-import { currencies, currencyDigits } from './currencies.ts'
-import { z } from 'zod'
+import { currencyDigits } from './currencies.ts'
 import Decimal from 'decimal.js'
 import { addDays, addMonths, days, monthsBetween } from './dates.ts'
 import type { DomainQuote } from './quotes.ts'
+import { interval, recurringSubscription, type Input, type Settings } from './schema.ts'
 
-export { addDays, addMonths, days } from './dates.ts'
+export { addDays, addMonths, days, local } from './dates.ts'
+export {
+  day,
+  price,
+  validAmount,
+  itemSchema,
+  settingsSchema,
+  recurringSubscription,
+  type Input,
+  type Settings,
+} from './schema.ts'
+export { currencies, mainCurrencies, currencyDigits } from './currencies.ts'
 
 export const kinds = { subscription: '订阅', domain: '域名', cert: 'SSL 证书', server: '服务器' }
 export const modes = { auto: '自动续费', manual: '手动续费', none: '仅监测到期' }
-export { currencies, mainCurrencies, currencyDigits } from './currencies.ts'
-const short = z.string().trim().max(150)
-export const day = z.iso.date().refine((s) => s >= '1900-01-01' && s <= '9999-12-31')
-export const price = z
-  .number()
-  .min(0)
-  .max(1e9)
-  .refine((v) => new Decimal(v).dp() <= 4)
-export function validAmount(value: number, currency: string) {
-  return Number.isFinite(value) && new Decimal(value).dp() <= currencyDigits(currency)
-}
-const offsets = z.array(z.int().min(0).max(365)).max(20)
-const interval = z.int().min(1).max(365)
-const link = z.union([z.literal(''), z.url({ protocol: /^https?$/ }).max(1500)])
-export const itemSchema = z
-  .object({
-    name: short.min(1),
-    kind: z.enum(['subscription', 'domain', 'cert', 'server']),
-    category: short.min(1),
-    logo: short,
-    url: link,
-    tags: short,
-    amount: price,
-    currency: z.enum(currencies),
-    start: z.union([day, z.literal('')]).optional(),
-    due: z.union([day, z.literal('')]),
-    every: interval,
-    unit: z.enum(['month', 'day', 'once']),
-    mode: z.enum(['auto', 'manual', 'none']),
-    status: z.enum(['active', 'paused', 'cancelled']),
-    trial: z.boolean(),
-    method: short,
-    notes: z.string().max(3000),
-    host: z.string().trim().max(253),
-    provider: short,
-    region: short,
-    spec: short,
-    ip: short,
-    expiry: z.union([day, z.literal('')]),
-    locked: z.boolean(),
-    offsets: offsets.nullable(),
-  })
-  .refine((v) => validAmount(v.amount, v.currency), {
-    path: ['amount'],
-    message: 'Check the decimal places for this currency.',
-  })
-  .refine(
-    (v) => (v.mode === 'none' ? v.kind !== 'subscription' && !!(v.expiry || v.host) : !!v.due),
-    '请填写扣费日期或有效期',
-  )
-  .refine((v) => !v.start || v.start < v.due, {
-    path: ['due'],
-    message: '下次续费日须晚于起始日期',
-  })
-  .refine((v) => !v.start || recurringSubscription(v), {
-    path: ['start'],
-    message: '仅非试用的周期订阅支持起始日期',
-  })
-  .refine(
-    (v) => !['cert', 'domain'].includes(v.kind) || !!v.host || !!v.expiry,
-    '请填写检测域名或到期日',
-  )
-export const settingsSchema = z.object({
-  name: short.min(1),
-  timezone: z
-    .string()
-    .max(80)
-    .refine((t) => {
-      try {
-        new Intl.DateTimeFormat('zh', { timeZone: t })
-        return true
-      } catch {
-        return false
-      }
-    }),
-  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-  subs: offsets,
-  assets: offsets,
-  email: z.union([z.literal(''), z.email().max(254)]),
-  tracked: z
-    .array(z.enum(currencies))
-    .max(currencies.length)
-    .refine((list) => new Set(list).size === list.length && !list.includes('CNY'))
-    .optional(),
-  rates: z
-    .partialRecord(z.enum(currencies), z.number().positive().max(100000))
-    .refine((v) => v.CNY === 1),
-})
-export type Settings = z.infer<typeof settingsSchema>
 export const defaults: Settings = {
   name: '老李',
   timezone: 'Asia/Shanghai',
@@ -106,7 +28,6 @@ export const defaults: Settings = {
   email: '',
   rates: { CNY: 1 },
 }
-export type Input = z.infer<typeof itemSchema>
 const initialMode: Record<Input['kind'], Input['mode']> = {
   subscription: 'auto',
   cert: 'none',
@@ -150,36 +71,30 @@ export type Item = Input & {
   issuer?: string
   error?: string
 }
-export type Payment = {
+export type Payment = Pick<Input, 'name' | 'category' | 'currency' | 'amount' | 'due'> & {
   id: string
   itemId: string
-  name: string
-  category: string
-  due: string
   paid: string
-  currency: Input['currency']
-  amount: number
   rate: number
   automatic?: boolean
   backfilled?: boolean
   cny: number
 }
-export type PushChannel = 'bark' | 'telegram' | 'scmax'
+export const pushChannels = ['bark', 'telegram', 'scmax'] as const
+export type PushChannel = (typeof pushChannels)[number]
 export type Delivery = {
   status: 'pending' | 'sent' | 'off' | 'failed'
   attempts: number
   nextTry: number
 }
-export type Notice = {
+export type Notice = Pick<Delivery, 'attempts' | 'nextTry'> & {
   push?: Partial<Record<PushChannel, Delivery>>
   key: string
   title: string
   message: string
   created: string
   read: boolean
-  mail: 'pending' | 'sent' | 'off' | 'failed'
-  attempts: number
-  nextTry: number
+  mail: Delivery['status']
 }
 export type RateSnapshot = {
   rates: Settings['rates']
@@ -208,19 +123,7 @@ export type State = {
   smtp: boolean
 }
 export type Event = { item: Item; date: string; kind: 'expiry' | 'bill' | 'trial' }
-export function local(now: Date, zone: string) {
-  const parts = new Intl.DateTimeFormat('sv-SE', {
-    timeZone: zone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(now)
-  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]))
-  return { date: map.year + '-' + map.month + '-' + map.day, time: map.hour + ':' + map.minute }
-}
+
 export function occurrence(item: Input, n: number) {
   if (n === 0) return item.due
   if (item.unit === 'day') return addDays(item.due, n * item.every)
@@ -237,9 +140,6 @@ export function indexAt(item: Input, date: string) {
   const count = item.unit === 'day' ? days(date, item.due) : monthsBetween(date, item.due)
   return Math.max(0, Math.floor(count / item.every))
 }
-export function recurringSubscription(item: { kind: string; unit: string; trial: boolean }) {
-  return item.kind === 'subscription' && item.unit !== 'once' && !item.trial
-}
 // indexAt counts month boundaries, so check whether the last anniversary has arrived.
 function periodsBefore(first: Input, end: string) {
   const index = indexAt(first, end)
@@ -253,69 +153,78 @@ export function renewalFromStart(item: Input, today: string) {
   const date = occurrence(first, Math.max(1, periodsBefore(first, today)))
   return date.startsWith('+') ? '' : date
 }
-export function backfillPlan(item: Input, today: string, history: Payment[]) {
-  if (
-    !item.start ||
-    !recurringSubscription(item) ||
-    !interval.safeParse(item.every).success ||
-    item.status !== 'active' ||
-    !price.safeParse(item.amount).success ||
-    !item.amount
-  )
-    return
+// Called only after itemSchema has validated the schedule and amount.
+export function* backfillDates(item: Item, today: string, history: Payment[]) {
+  if (!item.start || item.status !== 'active' || !item.amount) return
   const first = { ...item, due: item.start, start: undefined }
   const end = item.due <= today ? item.due : addDays(today, 1)
   const periods = periodsBefore(first, end)
-  if (!periods) return
-  const recorded = new Set<number>()
-  for (const { due } of history) {
-    if (due < item.start || due >= end) continue
-    const index = indexAt(first, due)
-    if (occurrence(first, index) === due) recorded.add(index)
-  }
-  // The form only needs a count, even for daily subscriptions spanning many years.
-  return {
-    count: periods - recorded.size,
-    *dates() {
-      for (let n = 0; n < periods; n++) {
-        if (!recorded.has(n)) yield occurrence(first, n)
-      }
-    },
+  const paid = paidPeriods(history).get(item.id)
+  for (let index = 0; index < periods; index++) {
+    const date = occurrence(first, index)
+    if (!paid?.has(date)) yield date
   }
 }
-export function expiry(i: Item) {
-  return (i.locked ? i.expiry : i.detected) || i.expiry || i.detected || ''
+export function expiry(item: Item) {
+  if (item.locked && item.expiry) return item.expiry
+  return item.detected || item.expiry || ''
 }
-export function nextDue(item: Item, payments: Payment[], today: string) {
-  if (item.mode === 'none' || !item.due) return ''
-  const recorded = new Set(payments.filter((p) => p.itemId === item.id).map((p) => p.due))
-  let index = item.mode === 'auto' ? indexAt(item, today) : 0
-  let due = occurrence(item, index)
-  while (recorded.has(due) || (due < today && item.mode === 'auto' && item.unit !== 'once')) {
-    if (item.unit === 'once') return ''
-    due = occurrence(item, ++index)
+
+type PaidPeriods = Map<string, Set<string>>
+
+// Reuse one index for a list, a calendar range or a delivery run.
+export function paidPeriods(payments: Payment[] | PaidPeriods): PaidPeriods {
+  if (!Array.isArray(payments)) return payments
+  const byItem: PaidPeriods = new Map()
+  for (const { itemId, due } of payments) {
+    const dates = byItem.get(itemId)
+    if (dates) dates.add(due)
+    else byItem.set(itemId, new Set([due]))
   }
-  return due
+  return byItem
 }
-export function events(items: Item[], payments: Payment[], start: string, end: string, overdue = false) {
+
+function* unpaidBills(
+  item: Item,
+  paid: Set<string> | undefined,
+  start: string,
+  overdue: boolean,
+  end?: string,
+): Generator<Event, void> {
+  if (!item.due || item.mode === 'none') return
+  const automatic = item.mode === 'auto' && item.unit !== 'once'
+  for (let index = automatic ? indexAt(item, start) : 0; ; index++) {
+    const date = occurrence(item, index)
+    if (date.startsWith('+') || (end !== undefined && date > end)) return
+    if (!paid?.has(date)) {
+      if (date >= start || (overdue && !automatic))
+        yield { item, date, kind: item.trial && index === 0 ? 'trial' : 'bill' }
+      // Manual renewals stay on the first unpaid period, even outside the requested range.
+      if (!automatic) return
+    }
+    if (item.unit === 'once') return
+  }
+}
+
+export function nextDue(item: Item, payments: Payment[] | PaidPeriods, today: string) {
+  const [next] = unpaidBills(item, paidPeriods(payments).get(item.id), today, true)
+  return next?.date ?? ''
+}
+
+export function events(
+  items: Item[],
+  payments: Payment[] | PaidPeriods,
+  start: string,
+  end: string,
+  overdue = false,
+) {
+  const paid = paidPeriods(payments)
   const out: Event[] = []
   for (const item of items) {
     if (item.status !== 'active') continue
     const exp = expiry(item)
     if (exp && exp <= end && (exp >= start || overdue)) out.push({ item, date: exp, kind: 'expiry' })
-    if (!item.due || item.mode === 'none') continue
-    const recorded = new Set(payments.filter((p) => p.itemId === item.id).map((p) => p.due))
-    let index = item.mode === 'auto' ? indexAt(item, start) : 0
-    for (; ; index++) {
-      const date = occurrence(item, index)
-      if (date > end || date.startsWith('+')) break
-      if (!recorded.has(date)) {
-        if (date >= start || (overdue && (item.mode !== 'auto' || item.unit === 'once')))
-          out.push({ item, date, kind: item.trial && index === 0 ? 'trial' : 'bill' })
-        if (item.mode !== 'auto') break
-      }
-      if (item.unit === 'once') break
-    }
+    for (const bill of unpaidBills(item, paid.get(item.id), start, overdue, end)) out.push(bill)
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.item.name.localeCompare(b.item.name))
 }

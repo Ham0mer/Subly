@@ -8,6 +8,7 @@ import {
   settingsSchema,
   itemSchema,
   currencies,
+  pushChannels,
   rateFor,
 } from '../../domain/model.ts'
 
@@ -90,9 +91,7 @@ const notice = z.strictObject({
   read: z.boolean(),
   mail: status,
   ...retries,
-  push: z
-    .partialRecord(z.enum(['bark', 'telegram', 'scmax']), z.strictObject({ status, ...retries }))
-    .optional(),
+  push: z.partialRecord(z.enum(pushChannels), z.strictObject({ status, ...retries })).optional(),
 })
 const time = z.int().nonnegative().optional()
 const exchange = z.strictObject({

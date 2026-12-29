@@ -2,11 +2,11 @@ import { FormProvider, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { fieldError } from '../../lib/field-error'
 import { serviceSchema, serviceFields, type ServiceFields } from './lib/service-schema'
+import { serviceKey } from './hooks/useServiceConfig'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useTranslation } from 'react-i18next'
 import { useState, type ComponentType, type ReactNode } from 'react'
 import { Button, Collapse } from 'animal-island-ui'
-import type { ServicePatch } from '../../lib/ledger/services.ts'
 import { flash, useTask } from '../../components/Ledger'
 export function Group({
   icon: Icon,
@@ -22,15 +22,15 @@ export function Group({
   status: string
   children: ReactNode
   busy: boolean
-  submit: (data: FormData) => ServicePatch
-  save: (patch: ServicePatch) => Promise<void>
+  submit: (data: FormData) => ServiceFields
+  save: (patch: ServiceFields) => Promise<void>
 }) {
   const { t } = useTranslation()
 
   const [version, advance] = useState(0)
   const [question, ask] = useState('')
   const form = useForm<ServiceFields>({ resolver: zodResolver(serviceSchema) })
-  function persist(patch: ServicePatch) {
+  function persist(patch: ServiceFields) {
     ask('')
     return run(
       async () => {
@@ -42,7 +42,8 @@ export function Group({
       fieldError(form.setError, serviceFields),
     )
   }
-  const { run, busy: saving } = useTask()
+  const { run, busy: saving } = useTask(serviceKey)
+  const disabled = saving || busy
   return (
     <Collapse
       question={
@@ -70,15 +71,9 @@ export function Group({
                 })()
               }}
             >
-              <fieldset disabled={saving || busy}>
+              <fieldset disabled={disabled}>
                 {children}
-                <Button
-                  type="primary"
-                  htmlType="submit"
-                  block
-                  disabled={busy || saving}
-                  loading={saving}
-                >
+                <Button type="primary" htmlType="submit" block disabled={disabled} loading={saving}>
                   {t('Save {{section}}', { section: title })}
                 </Button>
               </fieldset>
@@ -86,7 +81,7 @@ export function Group({
           </FormProvider>
           <ConfirmDialog
             open={!!question}
-            busy={saving || busy}
+            busy={disabled}
             title={title}
             message={question ? t(question) : ''}
             confirmLabel={t('Confirm changes')}

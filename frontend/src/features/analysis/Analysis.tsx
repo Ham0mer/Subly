@@ -76,7 +76,7 @@ export function Analysis() {
               type="text"
               key={p.id}
               className="row-action"
-              onClick={() => edit({ type: 'pay', payment: p, date: p.due })}
+              onClick={() => edit({ type: 'pay', payment: p })}
             >
               <span className="entry">
                 <span className="grow">

@@ -8,18 +8,17 @@ export const backupFile = z.strictObject({
   tag: z.string().length(24),
   ciphertext: z.string().min(4).max(fileLimit),
 })
-export const backupForm = z
-  .object({
-    password: z.string().min(1, 'Enter your password').max(128),
-    passphrase: z.string().min(10, 'At least 10 characters').max(256),
-    repeat: z.string(),
-    importing: z.boolean(),
-  })
-  .refine((v) => v.importing || v.password !== v.passphrase, {
+export const importForm = z.object({
+  password: z.string().min(1, 'Enter your password').max(128),
+  passphrase: z.string().min(10, 'At least 10 characters').max(256),
+  repeat: z.string(),
+})
+export const exportForm = importForm
+  .refine((v) => v.password !== v.passphrase, {
     path: ['passphrase'],
     message: 'Use a different passphrase from your sign-in password.',
   })
-  .refine((v) => v.importing || v.repeat === v.passphrase, {
+  .refine((v) => v.repeat === v.passphrase, {
     path: ['repeat'],
     message: 'Passphrases do not match.',
   })

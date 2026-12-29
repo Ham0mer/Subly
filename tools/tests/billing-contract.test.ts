@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { api } from '../../backend/src/app.ts'
 import { openStore } from '../../backend/src/database/store.ts'
 import { setupAccount } from '../../backend/tests/setup.ts'
+import * as server from '../../backend/src/domain/model.ts'
 import {
   blank,
   convert,
@@ -15,8 +16,65 @@ import {
   report,
   type Input,
   type Item,
+  type Payment,
   type State,
 } from '../../frontend/src/lib/ledger/model.ts'
+
+function payment(item: Item): Payment {
+  return {
+    id: 'paid-' + item.id,
+    itemId: item.id,
+    name: item.name,
+    category: item.category,
+    due: item.due,
+    paid: item.due,
+    currency: item.currency,
+    amount: item.amount,
+    rate: 1,
+    cny: item.amount,
+  }
+}
+
+for (const [side, ledger] of [
+  ['浏览器', { nextDue, events }],
+  ['服务端', server],
+] as const) {
+  test(side + '只跳过同一项目的已付账期，保留逾期的手动、一次性和试用项目', () => {
+    const base = blank('subscription', '2028-01-31')
+    const manual: Item = { ...base, id: 'a', name: 'A', mode: 'manual' }
+    const trial: Item = { ...manual, id: 'b', name: 'B', trial: true }
+    const once: Item = { ...base, id: 'c', name: 'C', unit: 'once' }
+    const auto: Item = { ...base, id: 'd', name: 'D' }
+    const history = [payment(manual)]
+    const today = '2028-03-01'
+    const items = [auto, once, manual, trial]
+    assert.deepEqual(
+      items.map((item) => ledger.nextDue(item, history, today)),
+      ['2028-03-31', '2028-01-31', '2028-02-29', '2028-01-31'],
+    )
+    const list = (overdue: boolean) =>
+      ledger
+        .events(items, history, today, '2028-03-31', overdue)
+        .map(({ item, date, kind }) => [item.id, date, kind])
+    assert.deepEqual(list(false), [['d', '2028-03-31', 'bill']])
+    assert.deepEqual(list(true), [
+      ['b', '2028-01-31', 'trial'],
+      ['c', '2028-01-31', 'bill'],
+      ['a', '2028-02-29', 'bill'],
+      ['d', '2028-03-31', 'bill'],
+    ])
+    assert.equal(ledger.nextDue(once, [payment(once)], today), '')
+  })
+
+  test(side + '已付到日期上限时不再生成无法录入的下次续费日', () => {
+    const item = { ...blank('subscription', '9999-12-31'), id: 'last', every: 365 }
+    const history = [payment(item)]
+    assert.equal(ledger.nextDue(item, [], item.due), item.due)
+    assert.equal(ledger.nextDue({ ...item, mode: 'manual' }, history, item.due), '')
+    assert.equal(ledger.nextDue(item, history, item.due), '')
+    assert.deepEqual(ledger.events([item], history, item.due, item.due), [])
+  })
+}
 
 test('浏览器预览与真实 API 的续费日期、已付账期、日历和报表一致', async (t) => {
   const now = new Date('2026-12-21T16:30Z')

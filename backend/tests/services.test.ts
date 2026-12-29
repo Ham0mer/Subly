@@ -5,7 +5,13 @@ import { mkdtempSync, unlinkSync, rmdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { api } from '../src/app.ts'
-import { digestKey, services } from '../src/config/services.ts'
+import {
+  digestKey,
+  serviceInfo,
+  services,
+  storedConfig,
+  updateServices,
+} from '../src/config/services.ts'
 import { openStore } from '../src/database/store.ts'
 import { setupAccount } from './setup.ts'
 
@@ -18,6 +24,37 @@ const smtp = {
   smtpUser: 'mail@example.org',
   smtpPort: 587,
 }
+
+test('七项凭据分别支持保留和显式清除，备份只接受存储格式', (t) => {
+  const store = openStore(':memory:')
+  t.after(() => store.close())
+  const secrets = {
+    smtpPass: randomUUID(),
+    readKey: randomUUID(),
+    writeKey: randomUUID(),
+    exchangeKey: randomUUID(),
+    barkKey: randomUUID(),
+    telegramToken: '123:' + randomUUID(),
+    scmaxKey: 'scx-1-' + randomUUID(),
+  }
+  const saved = updateServices(store, { ...smtp, ...secrets, telegramChat: '-123' })
+  assert.deepEqual(storedConfig.parse(saved), saved)
+  assert.equal(storedConfig.safeParse({ ...saved, readKey: secrets.readKey }).success, false)
+  assert.equal(storedConfig.safeParse({ ...saved, telegramChat: '' }).success, false)
+  assert.deepEqual(updateServices(store, { barkKey: undefined, smtpPort: smtp.smtpPort }), saved)
+  const cleared = updateServices(store, { barkKey: null, smtpPass: null })
+  assert.deepEqual(cleared, { ...saved, barkKey: '', smtpPass: '' })
+  const result = updateServices(
+    store,
+    Object.fromEntries(Object.keys(secrets).map((key) => [key, null])),
+  )
+  assert.deepEqual(storedConfig.parse(result), result)
+  for (const key of Object.keys(secrets) as (keyof typeof secrets)[]) {
+    assert.equal(serviceInfo(saved)[key], true)
+    assert.equal(serviceInfo(result)[key], false)
+    assert.equal(result[key], '')
+  }
+})
 
 async function fixture(t: TestContext) {
   const store = openStore(':memory:')

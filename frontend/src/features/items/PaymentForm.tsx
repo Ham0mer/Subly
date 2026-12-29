@@ -6,7 +6,8 @@ import { paymentSchema } from './lib/payment-schema'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Controller, useForm } from 'react-hook-form'
 import { Button, Input } from 'animal-island-ui'
-import { currencyDigits, convert, rateFor, type Item, type Payment } from '../../lib/ledger/model.ts'
+import { currencyDigits, convert, rateFor } from '../../lib/ledger/model.ts'
+import type { PaymentTarget } from '../../stores/ledger.ts'
 import {
   Field,
   RateSource,
@@ -17,11 +18,12 @@ import {
   request,
   useTask,
 } from '../../components/Ledger'
-export function PaymentForm({ item, payment, date }: { item?: Item; payment?: Payment; date: string }) {
+export function PaymentForm({ item, payment, date }: PaymentTarget) {
   const { today, data } = useLedger()
   const { t } = useTranslation()
   const { money, formatRate } = useFormats()
-  const currency = (payment || item)!.currency
+  const { currency, amount: originalAmount, name } = payment ?? item
+  const due = payment ? payment.due : date
   const schema = paymentSchema(today, t('Payment date cannot be in the future'), currency)
   const {
     handleSubmit,
@@ -31,7 +33,7 @@ export function PaymentForm({ item, payment, date }: { item?: Item; payment?: Pa
     formState: { errors },
   } = useForm({
     defaultValues: {
-      amount: String(payment?.amount ?? item?.amount ?? 0),
+      amount: String(originalAmount),
       paid: payment?.paid || today,
     },
     resolver: zodResolver(schema),
@@ -46,9 +48,9 @@ export function PaymentForm({ item, payment, date }: { item?: Item; payment?: Pa
         run(
           async () => {
             await request(
-              payment ? 'payments/' + payment.id : 'items/' + item!.id + '/pay',
+              payment ? 'payments/' + payment.id : 'items/' + item.id + '/pay',
               payment ? 'PUT' : 'POST',
-              { amount, paid, due: date },
+              { amount, paid, due },
             )
             await reload()
             edit(null)
@@ -59,7 +61,7 @@ export function PaymentForm({ item, payment, date }: { item?: Item; payment?: Pa
       )}
     >
       <h3 className="full">
-        {payment?.name || item?.name} · {date} {t('billing cycle')}{' '}
+        {name} · {due} {t('billing cycle')}{' '}
       </h3>
       <Field error={errors.amount?.message} title={t('Amount paid ·') + ' ' + currency}>
         <Controller

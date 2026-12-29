@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useServiceConfig } from './hooks/useServiceConfig'
 import { Button, Switch, Input, Card } from 'animal-island-ui'
 import {
   ArrowLeftRightIcon,
@@ -12,17 +12,8 @@ import {
   SendIcon,
 } from 'naive-icons'
 import type { PushChannel } from '../../lib/ledger/model.ts'
-import type { SecretName, ServiceInfo, ServicePatch } from '../../lib/ledger/services.ts'
-import {
-  Field,
-  TextArea,
-  Select,
-  flash,
-  reload,
-  request,
-  useTask,
-  useLedger,
-} from '../../components/Ledger'
+import type { SecretName, ServiceInfo } from './lib/service-schema'
+import { Field, TextArea, Select, flash, request, useTask, useLedger } from '../../components/Ledger'
 import { LoadingRegion, RowPlaceholders } from '../../components/Skeletons'
 import { Credential } from './Credential'
 import { Group } from './ServiceGroup'
@@ -30,7 +21,7 @@ import { MailSettings } from './MailSettings'
 import '../../styles/services.css'
 function secret(values: FormData, name: SecretName) {
   if (values.has(name + 'Remove')) return null
-  return String(values.get(name) || '') || undefined
+  return values.get(name)?.toString() || undefined
 }
 
 const channelFields = [
@@ -112,28 +103,7 @@ function AccessOptions({ info }: { info: ServiceInfo }) {
 export function ServicePanel() {
   const { t } = useTranslation()
 
-  const [busy, setBusy] = useState(false)
-  const client = useQueryClient()
-  const key = ['admin', 'config'] as const
-  const {
-    data: info,
-    error,
-    refetch,
-  } = useQuery({
-    queryKey: key,
-    meta: { errorToast: false },
-    queryFn: ({ signal }) => request<ServiceInfo>('admin/config', 'GET', undefined, signal),
-    gcTime: 0,
-  })
-  async function save(patch: ServicePatch) {
-    setBusy(true)
-    try {
-      client.setQueryData(key, await request<ServiceInfo>('admin/config', 'PATCH', patch))
-      void reload().catch(() => flash(t('Saved. Refresh to see the latest status.'), true))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const { info, error, refetch, busy, save } = useServiceConfig()
   function keyStatus() {
     if (info?.readKey && info.writeKey) return t('Both configured')
     if (info?.readKey) return t('Read only')
@@ -145,6 +115,7 @@ export function ServicePanel() {
     if (!configured) return t('Not configured')
     return enabled ? t('Configured') : t('Paused')
   }
+  const mailReady = !!info?.smtpHost && !!data.settings.email
   const props = { busy, save }
   return (
     <Card type="dashed" className="panel services">
@@ -162,7 +133,7 @@ export function ServicePanel() {
             {...props}
             icon={MailIcon}
             title={t('Email service')}
-            status={status(!!info.smtpHost && !!data.settings.email, info.mailEnabled)}
+            status={status(mailReady, info.mailEnabled)}
             submit={(values) =>
               values.has('clear')
                 ? { smtpHost: '', smtpPort: 465, smtpFrom: '', smtpUser: '', smtpPass: null }
@@ -181,11 +152,7 @@ export function ServicePanel() {
               {t('Recipient email')} ·{' '}
               {data.settings.email || t('Set the recipient under Personal settings.')}
             </p>
-            <ChannelControls
-              channel="mail"
-              enabled={info.mailEnabled}
-              ready={!!info.smtpHost && !!data.settings.email}
-            />
+            <ChannelControls channel="mail" enabled={info.mailEnabled} ready={mailReady} />
           </Group>
           {channelFields.map(({ channel, title, name, label, icon }) => {
             const enabled = info[`${channel}Enabled`]

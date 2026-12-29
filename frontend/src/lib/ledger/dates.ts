@@ -27,3 +27,17 @@ export function calendarMonth(day: string) {
   const dates = Array.from({ length: count }, (_, i) => isoDay(first.add(i, 'day')))
   return { start: isoDay(start), end: isoDay(end), dates }
 }
+
+export function local(now: Date, zone: string) {
+  const parts = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: zone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now)
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]))
+  return { date: map.year + '-' + map.month + '-' + map.day, time: map.hour + ':' + map.minute }
+}

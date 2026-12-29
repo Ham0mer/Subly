@@ -1,17 +1,13 @@
-import { lazy, Suspense, useState } from 'react'
-import { Controller, useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
+import { lazy, Suspense } from 'react'
+import { Controller } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { Button, Input, Card, SkeletonButton } from 'animal-island-ui'
+import { Button, Input, Card, SkeletonButton, Tag } from 'animal-island-ui'
 import { DownloadIcon, UploadIcon } from 'naive-icons'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
-import { Field, flash, request, signOut, useTask } from '../../components/Ledger'
+import { Field } from '../../components/Ledger'
 import { LoadingRegion } from '../../components/Skeletons'
-import { fieldError } from '../../lib/field-error'
 import { useFormats } from '../../lib/format'
-import { interfaceLanguage, type Language } from '../../i18n/languages'
-import { usePreferences } from '../../stores/preferences'
-import { backupFile, backupForm, fileLimit, type BackupPreview } from './lib/backup-schema'
+import { useBackup } from './hooks/useBackup'
 import { MobileAccess } from './MobileAccess'
 
 // Upload includes the progress artwork, so load it only when importing.
@@ -21,84 +17,12 @@ const fields = {
   passphrase: 'Backup passphrase',
   repeat: 'Repeat backup passphrase',
 }
-function download(data: unknown) {
-  const link = document.createElement('a')
-  link.download = 'subly-' + new Date().toISOString().slice(0, 10) + '.backup.json'
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }))
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 30000)
-}
 export function Backup() {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const { number } = useFormats()
-  const { run, busy } = useTask()
-  const [file, choose] = useState<File>()
-  const [preview, setPreview] = useState<BackupPreview>()
-  const [confirm, ask] = useState(false)
-  const { control, handleSubmit, reset, watch, setError } = useForm({
-    resolver: zodResolver(backupForm),
-    defaultValues: { password: '', passphrase: '', repeat: '', importing: false },
-  })
-  const importing = watch('importing')
-  function clear(importing: boolean) {
-    reset({ password: '', passphrase: '', repeat: '', importing })
-    choose(undefined)
-    setPreview(undefined)
-    ask(false)
-  }
-  const submit = handleSubmit(({ password, passphrase }) =>
-    run(
-      async () => {
-        if (importing) {
-          if (!file) return
-          const parsed = backupFile.safeParse(
-            await file
-              .text()
-              .then((text) => JSON.parse(text))
-              .catch(() => null),
-          )
-          if (!parsed.success) throw new Error(t('Choose a valid encrypted Subly backup.'))
-          const result = await request<BackupPreview>('admin/backup/preview', 'POST', {
-            password,
-            passphrase,
-            file: parsed.data,
-          })
-          clear(true)
-          setPreview(result)
-        } else {
-          const device = {
-            ios: usePreferences.getState().ios,
-            language: interfaceLanguage(i18n.resolvedLanguage || i18n.language),
-          }
-          const result = await request('admin/backup/export', 'POST', { password, passphrase, device })
-          download(backupFile.parse(result))
-          clear(false)
-          flash(t('Encrypted backup downloaded'))
-        }
-      },
-      fieldError(setError, ['password', 'passphrase']),
-    ),
-  )
-  function restore() {
-    if (!preview) return
-    const { token } = preview
-    void run(async () => {
-      try {
-        const { device } = await request<{ device: { language: Language; ios: boolean } }>(
-          'admin/backup/restore',
-          'POST',
-          { token, confirm: true },
-        )
-        const preferences = usePreferences.getState()
-        preferences.toggleIOS(device.ios)
-        preferences.setLanguage(device.language)
-        flash(t('Backup restored. Sign in using this device’s original password.'))
-        signOut()
-      } finally {
-        clear(true)
-      }
-    })
-  }
+  const { state, busy, control, start, chooseFile, submit, confirm, restore } = useBackup()
+  const importing = state.step === 'import'
+  const preview = 'preview' in state ? state.preview : undefined
   return (
     <Card type="dashed" className="panel">
       <h2>{t('Data and backups')}</h2>
@@ -116,7 +40,7 @@ export function Backup() {
               aria-pressed={!importing}
               type={!importing ? 'primary' : 'default'}
               disabled={busy}
-              onClick={() => clear(false)}
+              onClick={() => start('export')}
             >
               {t('Export')}
             </Button>
@@ -126,7 +50,7 @@ export function Backup() {
               aria-pressed={importing}
               type={importing ? 'primary' : 'default'}
               disabled={busy}
-              onClick={() => clear(true)}
+              onClick={() => start('import')}
             >
               {t('Import')}
             </Button>
@@ -143,21 +67,25 @@ export function Backup() {
                 >
                   <Upload
                     accept=".json"
+                    aria-label={t('Choose backup file')}
                     disabled={busy}
                     maxCount={1}
                     showUploadList={false}
-                    beforeUpload={(selected) => {
-                      if (selected.size > fileLimit) {
-                        choose(undefined)
-                        flash(t('Choose a backup smaller than 32 MB.'), true)
-                      } else choose(selected)
-                      return false
-                    }}
+                    beforeUpload={chooseFile}
                   >
-                    <Button disabled={busy}>{t('Choose backup file')}</Button>
+                    <Tag
+                      size="large"
+                      color="app-teal"
+                      disabled={busy}
+                      className="pointer-events-none min-h-10"
+                    >
+                      <UploadIcon aria-hidden size={16} /> {t('Choose backup file')}
+                    </Tag>
                   </Upload>
                 </Suspense>
-                <small className="break-all">{file?.name || t('Encrypted Subly backup (.json)')}</small>
+                <small className="break-all">
+                  {state.file?.name || t('Encrypted Subly backup (.json)')}
+                </small>
               </div>
             )}
             <input hidden value="Subly" readOnly autoComplete="username" />
@@ -192,7 +120,7 @@ export function Backup() {
             <Button
               type="primary"
               htmlType="submit"
-              disabled={busy || (importing && !file)}
+              disabled={busy || (importing && !state.file)}
               loading={busy}
             >
               {importing ? t('Preview import') : t('Export encrypted backup')}
@@ -232,24 +160,24 @@ export function Backup() {
             )}
           </p>
           <div className="actions">
-            <Button disabled={busy} onClick={() => clear(true)}>
+            <Button disabled={busy} onClick={() => start('import')}>
               {t('Cancel')}
             </Button>
-            <Button danger disabled={busy} onClick={() => ask(true)}>
+            <Button danger disabled={busy} onClick={() => confirm(true)}>
               {t('Replace current ledger')}
             </Button>
           </div>
         </div>
       )}
       <ConfirmDialog
-        open={confirm}
+        open={state.step === 'confirm'}
         title={t('Replace current ledger')}
         message={t(
           'All records, service credentials and access settings will be replaced. All sessions will end. Keep the current sign-in password and continue?',
         )}
         confirmLabel={t('Confirm replacement')}
         busy={busy}
-        onCancel={() => ask(false)}
+        onCancel={() => confirm(false)}
         onConfirm={restore}
       />
       <MobileAccess />

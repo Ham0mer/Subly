@@ -2,10 +2,14 @@ import { create } from 'zustand'
 import { createCatalog, type BrandList, type Catalog } from '../lib/ledger/icons.ts'
 import { local, type Input, type Item, type Payment, type State } from '../lib/ledger/model.ts'
 
+export type PaymentTarget =
+  | { item: Item; date: string; payment?: never }
+  | { payment: Payment; item?: never; date?: never }
+
 type Editor =
   | { type: 'form'; item?: Item; kind: Input['kind'] }
   | { type: 'detail'; id: string; date?: string }
-  | { type: 'pay'; item?: Item; payment?: Payment; date: string }
+  | ({ type: 'pay' } & PaymentTarget)
 
 type Session =
   | { status: 'loading' | 'setup' | 'login' | 'error' }

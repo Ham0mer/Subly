@@ -41,11 +41,11 @@ export function Detail({ id, date }: { id: string; date?: string }) {
   const [confirm, setConfirm] = useState(false)
   const i = data.items.find((it) => it.id === id)
   if (!i) return <p>{t('Item deleted')}</p>
-  const next = nextDue(i, data.payments, today)
-  const due = date || next
   const history = data.payments
     .filter((p) => p.itemId === id)
     .sort((a, b) => b.paid.localeCompare(a.paid))
+  const next = nextDue(i, history, today)
+  const due = date || next
   const bill = i.mode !== 'none'
   const subscription = i.kind === 'subscription'
   const totalCny = history.reduce((sum, p) => sum + Math.round(p.cny * 100), 0) / 100
@@ -57,7 +57,7 @@ export function Detail({ id, date }: { id: string; date?: string }) {
   const rate = rateFor(data.settings, i.currency, data.fx)
   const options =
     bill && i.status === 'active'
-      ? events([i], data.payments, addMonths(today, -12), addMonths(today, 1), true)
+      ? events([i], history, addMonths(today, -12), addMonths(today, 1), true)
           .filter((e) => e.kind !== 'expiry')
           .map((e) => e.date)
       : []
@@ -192,7 +192,7 @@ export function Detail({ id, date }: { id: string; date?: string }) {
             type="text"
             className="row-action"
             key={p.id}
-            onClick={() => edit({ type: 'pay', payment: p, date: p.due })}
+            onClick={() => edit({ type: 'pay', payment: p })}
           >
             <span className="entry">
               <span>
